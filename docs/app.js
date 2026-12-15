@@ -2927,7 +2927,11 @@ function openImportWizard() {
     title: '导入 Excel 排班表',
     sub: '支持月历矩阵表、人员列矩阵表、明细长表',
     wide: true,
-    body: `<div class="wizard-steps"><span class="step active"></span><span class="step"></span><span class="step"></span></div>
+    body: `<div class="wizard-steps">
+        <span class="step active"><b>1</b> 上传文件</span>
+        <span class="step"><b>2</b> 选区间 · 映射</span>
+        <span class="step"><b>3</b> 写入</span>
+      </div>
       <div id="wizBody"></div>`,
     footer: `<button class="btn" data-close>取消</button>
       <button class="btn primary" id="wizNext" disabled>下一步</button>`,
@@ -2960,7 +2964,8 @@ function openImportWizard() {
             · <b>人员行矩阵</b>：第一列姓名，后面是 1日、2日…（最常见）<br>
             · <b>人员列矩阵</b>：第一列日期，表头是姓名<br>
             · <b>明细长表</b>：每行「日期 / 姓名 / 班次」<br>
-            休息类标记（休、休息、公休、空白）会自动跳过。
+            休息类标记（休、休息、公休、空白）会自动跳过。<br>
+            <span style="color:var(--accent);font-weight:600">上传后可以只导入选定的日期区间。</span>
           </div>
           <div id="upStatus" style="margin-top:14px"></div>`;
         const dz = $('#dz', wizBody);

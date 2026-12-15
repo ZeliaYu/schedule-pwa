@@ -778,12 +778,28 @@ th.offday .sched-day .d { color: var(--text-muted); }
 .dropzone .hint { font-size: 12.5px; color: var(--text-muted); }
 .dropzone svg { width: 32px; height: 32px; margin: 0 auto 12px; color: var(--text-muted); }
 
-.wizard-steps { display: flex; gap: 6px; margin-bottom: 18px; }
-.wizard-steps .step {
-  flex: 1; height: 3px; border-radius: 2px; background: var(--surface-3);
+.wizard-steps {
+  display: flex; gap: 8px; margin-bottom: 18px; align-items: center;
+  border-bottom: 1px solid var(--grid); padding-bottom: 12px;
 }
-.wizard-steps .step.done { background: var(--accent); }
-.wizard-steps .step.active { background: color-mix(in srgb, var(--accent) 55%, var(--surface-3)); }
+.wizard-steps .step {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 12.5px; color: var(--text-muted); white-space: nowrap;
+  position: relative; padding: 2px 0;
+}
+.wizard-steps .step b {
+  width: 20px; height: 20px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 11px;
+  background: var(--surface-3); color: var(--text-secondary); font-weight: 700;
+}
+.wizard-steps .step.done { color: var(--text-secondary); }
+.wizard-steps .step.done b { background: var(--accent); color: #fff; }
+.wizard-steps .step.active { color: var(--accent); font-weight: 700; }
+.wizard-steps .step.active b { background: var(--accent); color: #fff; }
+.wizard-steps .step:not(:last-child)::after {
+  content: ''; width: 14px; height: 1px; background: var(--border-strong);
+  margin-left: 4px; display: inline-block;
+}
 
 .summary-grid {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
