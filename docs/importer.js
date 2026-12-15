@@ -80,8 +80,18 @@
    * opts: { mapping, replace, auto_create, name_map }
    *   mapping[原始标记] = 工时数字 | '__skip__'
    */
+  /** 日期区间过滤：空值表示不限 */
+  function inRange(date, from, to) {
+    if (from && date < from) return false;
+    if (to && date > to) return false;
+    return true;
+  }
+
   function commitSync(state, staged, opts) {
     const mapping = { ...(opts.mapping || {}) };
+    const from = opts.date_from || '';
+    const to = opts.date_to || '';
+    const inDateRange = (d) => inRange(d, from, to);
     const stats = {
       inserted: 0, skipped: 0, employees_created: 0, deleted: 0,
     };
@@ -143,6 +153,7 @@
     // 先确定将被覆盖的 (日期, 人员)
     const touched = new Set();
     for (const e of staged._entries) {
+      if (!inDateRange(e.date)) continue;
       if (resolveHours(e.raw, e) === null) continue;
       const eid = resolveEmployee(e.name, e.employee_no || '', e.team || '');
       if (eid === null) continue;
@@ -157,6 +168,7 @@
 
     // 写入
     for (const e of staged._entries) {
+      if (!inDateRange(e.date)) continue;
       const hours = resolveHours(e.raw, e);
       if (hours === null) { stats.skipped++; continue; }
       const eid = resolveEmployee(e.name, e.employee_no || '', e.team || '');
@@ -217,9 +229,17 @@
     return '﻿' + rows.map((r) => r.map(esc).join(',')).join('\r\n');
   }
 
+  /** 统计某日期区间内的条目数 / 人数（预览用） */
+  function rangeSummary(staged, from, to) {
+    const entries = (staged._entries || []).filter((e) => inRange(e.date, from, to));
+    const names = new Set(entries.map((e) => e.name));
+    const dates = new Set(entries.map((e) => e.date));
+    return { entries: entries.length, people: names.size, days: dates.size };
+  }
+
   const api = {
     preview, commit: commitSync, commitSync, exportBackup, importBackup, toCsv,
-    todayISO: toISOToday, nextId,
+    todayISO: toISOToday, nextId, rangeSummary,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Importer = api;

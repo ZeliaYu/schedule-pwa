@@ -470,6 +470,19 @@ th.offday .sched-day .d { color: var(--text-muted); }
   .slot-add-content { grid-column: 1 / -1; }
 }
 
+/* 导入日期区间 */
+.range-pick {
+  border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 12px 14px; margin-bottom: 16px; background: var(--surface-2);
+}
+.range-pick-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+.range-pick-head h4 { font-size: 13px; }
+.range-pick-hint { font-size: 12px; color: var(--text-muted); }
+.range-pick-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.range-pick-row .input { height: 34px; width: 150px; }
+.range-pick-row .dash { color: var(--text-muted); }
+.range-pick-count { margin-left: auto; font-size: 12.5px; color: var(--text-secondary); font-weight: 500; }
+
 .map-hours { display: flex; align-items: center; gap: 6px; }
 .map-hours .unit { font-size: 12px; color: var(--text-muted); }
 

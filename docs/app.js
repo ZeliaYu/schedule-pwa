@@ -3016,6 +3016,21 @@ function openImportWizard() {
             <div class="summary-item"><div class="k">记录数</div><div class="v">${s.summary.entries}</div></div>
           </div>
 
+          <div class="range-pick">
+            <div class="range-pick-head">
+              <h4>导入日期区间</h4>
+              <span class="range-pick-hint">留空 = 全部导入</span>
+            </div>
+            <div class="range-pick-row">
+              <input class="input" type="date" id="impFrom" value="">
+              <span class="dash">~</span>
+              <input class="input" type="date" id="impTo" value="">
+              <button type="button" class="btn sm ghost" id="impRangeAll">全部</button>
+              <button type="button" class="btn sm ghost" id="impRangeMonth">本月</button>
+              <span class="range-pick-count" id="impRangeCount"></span>
+            </div>
+          </div>
+
           <h4 style="font-size:13px;margin:0 0 4px">标记 → 工时</h4>
           <p style="font-size:12.5px;color:var(--text-muted);margin:0 0 10px">
             左边是 Excel 里出现的原始标记，右边填这个标记算几小时。已经能识别时间段的会按起止时间自动算出。
@@ -3104,6 +3119,34 @@ function openImportWizard() {
         $$('[data-imp-toggle]', wizBody).forEach((c) => c.addEventListener('change', refreshImpCount));
         refreshImpCount();
 
+        // 日期区间选择：实时统计将导入多少条、多少人
+        const impFrom = $('#impFrom', wizBody), impTo = $('#impTo', wizBody);
+        const refreshRange = () => {
+          const from = impFrom.value || '', to = impTo.value || '';
+          if (from && to && from > to) {
+            $('#impRangeCount', wizBody).textContent = '开始日期不能晚于结束日期';
+            return;
+          }
+          const r = Importer.rangeSummary(staged, from, to);
+          const el = $('#impRangeCount', wizBody);
+          el.textContent = `将导入 ${r.entries} 条 · ${r.people} 人 · ${r.days} 天`;
+          el.style.color = r.entries ? '' : 'var(--critical)';
+        };
+        impFrom.addEventListener('change', refreshRange);
+        impTo.addEventListener('change', refreshRange);
+        $('#impRangeAll', wizBody).addEventListener('click', () => {
+          impFrom.value = ''; impTo.value = ''; refreshRange();
+        });
+        $('#impRangeMonth', wizBody).addEventListener('click', () => {
+          const now = new Date();
+          const y = now.getFullYear(), m = String(now.getMonth() + 1).padStart(2, '0');
+          const last = new Date(y, now.getMonth() + 1, 0).getDate();
+          impFrom.value = `${y}-${m}-01`;
+          impTo.value = `${y}-${m}-${String(last).padStart(2, '0')}`;
+          refreshRange();
+        });
+        refreshRange();
+
         // 「忽略」勾选切换工时输入可用性
         $$('.map-skip', wizBody).forEach((cb) => cb.addEventListener('change', () => {
           const input = $(`.map-hours-input[data-token="${CSS.escape(cb.dataset.token)}"]`, wizBody);
@@ -3170,10 +3213,15 @@ function openImportWizard() {
           $$('[data-imp-toggle]', wizBody).forEach((cb) => {
             if (!cb.checked) nameMap[cb.dataset.impToggle] = '__skip__';
           });
+          const df = $('#impFrom', wizBody)?.value || '';
+          const dt = $('#impTo', wizBody)?.value || '';
+          if (df && dt && df > dt) { toast('日期区间不正确', true); return; }
           commitOptions = {
             replace: $('#optReplace', wizBody)?.checked ?? true,
             auto_create: $('#optAutoCreate', wizBody)?.checked ?? true,
             name_map: nameMap,
+            date_from: df,
+            date_to: dt,
           };
           setStep(2);
           renderDone();
