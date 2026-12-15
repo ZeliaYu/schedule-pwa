@@ -185,7 +185,9 @@ function migrate(loaded) {
     employee_no: '', team: '', active: 1, ...e,
   }));
   st.assignments = st.assignments.map((a) => ({
-    note: '', source: 'manual', content: '', start: '', end: '', ...a,
+    note: '', source: 'manual', content: '', start: '', end: '',
+    actual_end: '', actual_start: '',   // 实际上下班时间（与计划区分）
+    ...a,
   }));
   st.leaves = st.leaves.map((l) => ({ note: '', kind: 'rest', ...l }));
   st.adjustments = st.adjustments.map((a) => ({ note: '', ...a }));

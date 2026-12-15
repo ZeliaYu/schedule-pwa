@@ -158,6 +158,7 @@
         date: a.date,
         start: a.start || '',
         end: a.end || '',
+        actual_end: a.actual_end || '',
         hours: Math.round(hours * 100) / 100,
         content: a.content || '',
         rest: !days[a.date],

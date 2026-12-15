@@ -102,6 +102,34 @@ function slotTitle(a) {
 /** 当天排班合计工时 */
 const dayHours = (list) => (list || []).reduce((s, a) => s + (Number(a.hours) || 0), 0);
 
+/** 实际下班与计划结束的差异说明，如「比计划晚 15 分」「比计划早 30 分」 */
+function actualEndNote(a) {
+  if (!a || !a.actual_end) return '';
+  if (!(a.end)) return `实际 ${a.actual_end}`;
+  const diff = timeDiffMinutes(a.end, a.actual_end);
+  if (diff === null) return `实际 ${a.actual_end}`;
+  if (diff === 0) return '按计划下班';
+  const abs = Math.abs(diff);
+  const h = Math.floor(abs / 60), m = abs % 60;
+  const span = h ? `${h} 小时${m ? ' ' + m + ' 分' : ''}` : `${m} 分`;
+  return diff > 0 ? `比计划晚 ${span}` : `比计划早 ${span}`;
+}
+
+/** 两个 HH:MM 的分钟差（b - a），跨零点按 +24h；无法解析返回 null */
+function timeDiffMinutes(from, to) {
+  const m = (v) => {
+    const r = /^(\d{1,2}):(\d{2})$/.exec(String(v || '').trim());
+    if (!r) return null;
+    return (+r[1]) * 60 + (+r[2]);
+  };
+  const a = m(from), b = m(to);
+  if (a === null || b === null) return null;
+  let d = b - a;
+  if (d < -12 * 60) d += 24 * 60;   // 跨夜
+  if (d > 12 * 60) d -= 24 * 60;
+  return d;
+}
+
 /* ------------------------------------------------------------ 工作内容预设
    统一存在 settings.content_options（逗号分隔）。留空则从历史排班里自动汇总。
 */
@@ -1037,15 +1065,16 @@ function openEmployeeStats(e) {
       <h4 style="font-size:13px;margin-bottom:8px">排班明细（共 ${entries.length} 条）</h4>
       <div class="table-wrap" style="max-height:240px;overflow-y:auto">
         <table class="data">
-          <thead><tr><th>日期</th><th>时间段</th><th class="num">工时</th><th>工作内容</th></tr></thead>
+          <thead><tr><th>日期</th><th>计划</th><th>实际下班</th><th class="num">工时</th><th>工作内容</th></tr></thead>
           <tbody>
             ${entries.length ? entries.map((a) => `
               <tr>
                 <td>${a.date.slice(5)}${a.rest ? ' <span class="row-badge">休息日</span>' : ''}</td>
                 <td>${a.start && a.end ? `${a.start}-${a.end}` : '—'}</td>
+                <td>${a.actual_end ? `<span class="actual-pill">${esc(a.actual_end)}</span>` : '<span class="num-zero">—</span>'}</td>
                 <td class="num">${fmtNum(a.hours)}</td>
                 <td style="color:var(--text-secondary)">${esc(a.content || '')}</td>
-              </tr>`).join('') : '<tr><td colspan="4" class="person-empty">区间内没有排班</td></tr>'}
+              </tr>`).join('') : '<tr><td colspan="5" class="person-empty">区间内没有排班</td></tr>'}
           </tbody>
         </table>
       </div>
@@ -1360,6 +1389,14 @@ function openShiftPicker(date, empId) {
       <button class="icon-btn slot-del" data-slot-del title="删除这条" aria-label="删除">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
       </button>
+      <div class="slot-actual-row">
+        <label class="slot-actual-label">实际下班</label>
+        <input class="input slot-actual" type="time" data-slot-actual-end
+               value="${esc(a.actual_end || '')}" title="实际几点下班（与计划时间分开记）">
+        <button type="button" class="btn sm ghost" data-slot-now>现在</button>
+        <button type="button" class="btn sm ghost" data-slot-actual-clear>清除</button>
+        ${a.actual_end ? `<span class="slot-actual-note">${esc(actualEndNote(a))}</span>` : '<span class="slot-actual-note muted">未记录</span>'}
+      </div>
     </div>`).join('');
 
   const totalHours = () => list.reduce((s, a) => s + (Number(a.hours) || 0), 0);
@@ -1430,6 +1467,39 @@ function openShiftPicker(date, empId) {
         $('[data-slot-start]', row).addEventListener('change', save);
         $('[data-slot-end]', row).addEventListener('change', save);
         $('[data-slot-hours]', row).addEventListener('change', save);
+
+        // 实际下班：与计划分开保存
+        const actualEl = $('[data-slot-actual-end]', row);
+        const saveActual = async (val) => {
+          try {
+            await api(`/schedule/${id}`, { method: 'PUT', body: { actual_end: val } });
+            const idx = list.findIndex((x) => x.id === id);
+            if (idx >= 0) list[idx].actual_end = val;
+            const note = $('.slot-actual-note', row);
+            if (note) {
+              if (val) {
+                note.className = 'slot-actual-note';
+                note.textContent = actualEndNote(list[idx] || { actual_end: val });
+              } else {
+                note.className = 'slot-actual-note muted';
+                note.textContent = '未记录';
+              }
+            }
+            toast(val ? '已记录实际下班时间' : '已清除实际下班时间');
+          } catch (err) { toast(err.message, true); }
+        };
+        actualEl?.addEventListener('change', () => saveActual(actualEl.value));
+        $('[data-slot-now]', row)?.addEventListener('click', () => {
+          const now = new Date();
+          const hh = String(now.getHours()).padStart(2, '0');
+          const mm = String(now.getMinutes()).padStart(2, '0');
+          actualEl.value = `${hh}:${mm}`;
+          saveActual(actualEl.value);
+        });
+        $('[data-slot-actual-clear]', row)?.addEventListener('click', () => {
+          actualEl.value = '';
+          saveActual('');
+        });
         bindContentPicker(row, `slotc-${id}`, () => save());
         $('[data-slot-del]', row).addEventListener('click', async () => {
           try {
@@ -1827,6 +1897,7 @@ async function renderDay() {
         <button class="icon-btn" id="nextDay" aria-label="后一天">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
         </button>
+        <input class="input day-date" type="date" id="dayDate" value="${target}" aria-label="选择日期">
         <button class="btn sm ghost" id="todayBtn">回到今天</button>
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
@@ -1873,9 +1944,15 @@ async function renderDay() {
             <div class="slot-group-people">
               ${g.items.map((a) => {
                 const e = empById()[a.employee_id] || { name: a.name };
-                return `<div class="slot-person" data-sheet-emp="${a.employee_id}" title="点击编辑">
+                const hasActual = !!a.actual_end;
+                return `<div class="slot-person ${hasActual ? 'has-actual' : ''}" data-sheet-emp="${a.employee_id}" data-slot-id="${a.id}" title="点击编辑">
                   <span class="slot-person-name">${esc(e.name)}</span>
-                  ${a.content ? `<span class="slot-person-work">${esc(a.content)}</span>` : '<span class="slot-person-work muted">—</span>'}
+                  <span class="slot-person-right">
+                    ${a.content ? `<span class="slot-person-work">${esc(a.content)}</span>` : '<span class="slot-person-work muted">—</span>'}
+                    ${hasActual
+                      ? `<span class="actual-pill" data-set-actual="${a.id}" title="点击修改实际下班时间">实际下班 ${esc(a.actual_end)}</span>`
+                      : `<button type="button" class="actual-btn" data-set-actual="${a.id}">记下班</button>`}
+                  </span>
                 </div>`;
               }).join('')}
             </div>
@@ -1916,7 +1993,7 @@ async function renderDay() {
       <div class="card-body">
         <div class="table-wrap">
           <table class="data">
-            <thead><tr><th>姓名</th><th>今日时间段</th><th class="num">今日工时</th><th class="num">当月加班</th><th class="num">当月欠班</th></tr></thead>
+            <thead><tr><th>姓名</th><th>计划时段</th><th>实际下班</th><th class="num">今日工时</th><th class="num">当月加班</th><th class="num">当月欠班</th></tr></thead>
             <tbody>
               ${state.employees.map((e) => {
                 const mine = assigns.filter((a) => a.employee_id === e.id);
@@ -1926,6 +2003,11 @@ async function renderDay() {
                   <td>${mine.length
                     ? mine.map((a) => `<span class="slot-tag" title="${esc(slotTitle(a))}">${esc(a.start && a.end ? `${a.start}-${a.end}` : fmtNum(a.hours) + 'h')}</span>`).join(' ')
                     : '<span class="num-zero">休息</span>'}</td>
+                  <td>${mine.length
+                    ? mine.map((a) => (a.actual_end
+                        ? `<span class="actual-pill" title="${esc(actualEndNote(a))}">${esc(a.actual_end)}</span>`
+                        : '<span class="num-zero">—</span>')).join(' ')
+                    : '<span class="num-zero">—</span>'}</td>
                   <td class="num">${fmtNum(dayHours(mine))}</td>
                   <td class="num ${st.overtime > 0 ? 'num-pos' : 'num-zero'}">${st.overtime > 0 ? '+' + fmtNum(st.overtime) : '0'}</td>
                   <td class="num ${st.owe > 0 ? 'num-neg' : 'num-zero'}">${st.owe > 0 ? '−' + fmtNum(st.owe) : '0'}</td>
@@ -1941,6 +2023,12 @@ async function renderDay() {
   $('#prevDay').addEventListener('click', () => { state.dayCursor = addDays(state.dayCursor, -1); renderDay(); });
   $('#nextDay').addEventListener('click', () => { state.dayCursor = addDays(state.dayCursor, 1); renderDay(); });
   $('#todayBtn').addEventListener('click', () => { state.dayCursor = new Date(); renderDay(); });
+  $('#dayDate').addEventListener('change', (e) => {
+    const v = e.target.value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
+    state.dayCursor = parseISO(v);
+    renderDay();
+  });
   $('#addShiftBtn').addEventListener('click', () => openAddPersonToDay(target));
   $('#toggleCheck')?.addEventListener('click', () => {
     state.showCheck = !state.showCheck;
@@ -1948,13 +2036,78 @@ async function renderDay() {
   });
   $('#exportDayImg')?.addEventListener('click', () => exportDayImage(target));
   // 看板里点某个人 → 直接编辑那条
-  $$('[data-sheet-emp]').forEach((el) => el.addEventListener('click', () => {
+  $$('[data-sheet-emp]').forEach((el) => el.addEventListener('click', (ev) => {
+    // 点「记下班」/「实际下班」标签时只处理实际时间，不进入排班编辑
+    if (ev.target.closest('[data-set-actual]')) {
+      const id = Number(ev.target.closest('[data-set-actual]').dataset.setActual);
+      openActualEndModal(target, id);
+      return;
+    }
     openShiftPicker(target, Number(el.dataset.sheetEmp));
   }));
   // 点调休/请假的人名 → 切换状态
   $$('[data-rest-emp]').forEach((el) => el.addEventListener('click', () => {
     toggleLeave(target, Number(el.dataset.restEmp));
   }));
+}
+
+/** 录入某条排班的实际下班时间（与计划时间分开记） */
+function openActualEndModal(date, slotId) {
+  const a = (state.schedule?.assignments || []).find((x) => x.id === slotId);
+  if (!a) { toast('排班记录不存在', true); return; }
+  const e = empById()[a.employee_id] || { name: a.name || '' };
+  const d = parseISO(date);
+  const now = new Date();
+  const nowHM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+  openModal({
+    title: `记录实际下班 · ${e.name}`,
+    sub: `${date.slice(5)} ${weekdayCN(d)}`,
+    body: `
+      <div class="hint-box" style="margin-bottom:14px">
+        排班计划：<b>${a.start && a.end ? `${a.start} – ${a.end}` : '未设时段'}</b>
+        ${a.content ? ` · ${esc(a.content)}` : ''}
+        <div style="margin-top:6px;font-size:12px;color:var(--text-muted)">
+          这里记的是<b>实际几点下班</b>，和上面的计划时间分开保存，不会改排班表。
+        </div>
+      </div>
+      <div class="field">
+        <label>实际下班时间</label>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <input class="input" type="time" id="actualEndInput" value="${esc(a.actual_end || '')}"
+                 style="max-width:160px">
+          <button type="button" class="btn sm ghost" id="actualNow">用当前时间（${nowHM}）</button>
+          <button type="button" class="btn sm ghost" id="actualClear">清除</button>
+        </div>
+        <div id="actualPreview" style="font-size:12.5px;color:var(--text-muted);margin-top:6px">
+          ${a.actual_end ? esc(actualEndNote({ ...a, actual_end: a.actual_end })) : '尚未记录'}
+        </div>
+      </div>`,
+    footer: `<button class="btn" data-close>取消</button>
+      <button class="btn primary" id="actualSave">保存</button>`,
+    onMount: (root, close) => {
+      const input = $('#actualEndInput', root);
+      const preview = $('#actualPreview', root);
+      const refresh = () => {
+        preview.textContent = input.value ? actualEndNote({ ...a, actual_end: input.value }) : '尚未记录';
+      };
+      input.addEventListener('input', refresh);
+      $('#actualNow', root).addEventListener('click', () => { input.value = nowHM; refresh(); });
+      $('#actualClear', root).addEventListener('click', () => { input.value = ''; refresh(); });
+      const save = async (val) => {
+        try {
+          await api(`/schedule/${slotId}`, { method: 'PUT', body: { actual_end: val } });
+          close();
+          toast(val ? `已记录实际下班 ${val}` : '已清除实际下班时间');
+          renderDay();
+        } catch (err) { toast(err.message, true); }
+      };
+      $('#actualSave', root).addEventListener('click', () => save(input.value.trim()));
+      input.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') { ev.preventDefault(); save(input.value.trim()); }
+      });
+    },
+  });
 }
 
 /** 切换某天的调休 / 请假 */
@@ -2202,15 +2355,18 @@ function drawDaySheetCanvas(target, d, assigns, groups, restOff, onLeave, orgNam
 
       const e = empById()[a.employee_id] || { name: a.name };
 
-      // 姓名
+      // 姓名（垂直居中）
       ctx.fillStyle = '#1a1a19';
       ctx.font = font(700, 19);
       const pad = 16;
       const nameW = ctx.measureText(e.name).width;
       ctx.fillText(e.name, x + pad, cy + cardH / 2 + 7);
 
-      // 工作内容（靠右，大字；超长才省略）
+      // 右侧两行：工作内容在上，实际下班在下（橙色小字，与计划区分）
+      const hasActual = !!a.actual_end;
       const work = a.content || '';
+      let rightW = 0;
+
       if (work) {
         ctx.font = font(600, 17);
         const avail = cardW - pad * 2 - nameW - 14;
@@ -2220,7 +2376,23 @@ function drawDaySheetCanvas(target, d, assigns, groups, restOff, onLeave, orgNam
           txt += '…';
         }
         ctx.fillStyle = '#3a3a37';
-        ctx.fillText(txt, x + cardW - pad - ctx.measureText(txt).width, cy + cardH / 2 + 6);
+        const ww = ctx.measureText(txt).width;
+        ctx.fillText(txt, x + cardW - pad - ww, hasActual ? cy + 25 : cy + cardH / 2 + 6);
+        rightW = ww;
+      }
+
+      if (hasActual) {
+        ctx.font = font(600, 12.5);
+        const label = `实际下班 ${a.actual_end}`;
+        const lw = ctx.measureText(label).width;
+        const avail = cardW - pad * 2 - nameW - 14;
+        let t2 = label;
+        if (lw > avail) {
+          while (t2.length && ctx.measureText(t2 + '…').width > avail) t2 = t2.slice(0, -1);
+          t2 += '…';
+        }
+        ctx.fillStyle = '#b4701e';
+        ctx.fillText(t2, x + cardW - pad - ctx.measureText(t2).width, cy + cardH - 11);
       }
     });
     y += Math.ceil(g.items.length / peopleCols) * (cardH + cardGap) + 6;

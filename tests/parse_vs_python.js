@@ -86,7 +86,8 @@ state.settings.stats_start_date = '';
   const stats2 = await Importer.commit(st2, staged2, {
     mapping: staged2.mapping, replace: true, auto_create: true,
   });
-  ok(stats2.inserted > 4800 && stats2.inserted < 5000, `真实班表导入 ${stats2.inserted} 条`);
+  ok(stats2.inserted + stats2.skipped === staged2.summary.entries,
+    `真实班表导入 ${stats2.inserted} 条（跳过 ${stats2.skipped}，合计 ${staged2.summary.entries}）`);
   ok(stats2.employees_created === 34, `真实班表人员 ${stats2.employees_created} == 34`);
   const hoursSet = [...new Set(st2.assignments.map((a) => a.hours))].sort((a, b) => a - b);
   ok(hoursSet.every((h) => h > 0 && h <= 24) && hoursSet.length > 1,

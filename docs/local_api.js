@@ -48,6 +48,7 @@
       return {
         id: a.id, date: a.date, employee_id: a.employee_id,
         start: a.start || '', end: a.end || '',
+        actual_start: a.actual_start || '', actual_end: a.actual_end || '',
         hours: Stats.assignmentHours(a),
         content: a.content || '', note: a.note || '',
         source: a.source || 'manual', name: e ? e.name : '',
@@ -204,6 +205,8 @@
             row.hours = slot.hours;
             row.content = slot.content;
             if (body && 'note' in body) row.note = String(body.note || '');
+            if (body && 'actual_end' in body) row.actual_end = String(body.actual_end || '');
+            if (body && 'actual_start' in body) row.actual_start = String(body.actual_start || '');
             return publicSlot(row);
           });
         }
