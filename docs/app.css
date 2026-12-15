@@ -603,34 +603,35 @@ th.offday .sched-day .d { color: var(--text-muted); }
   background: var(--accent-soft); color: var(--accent); font-weight: 600;
 }
 .slot-group-people {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 8px;
 }
+/* 人员卡片：上下两行 —— 第一行 姓名 + 实际下班，第二行 工作内容（整行可折行） */
 .slot-person {
-  display: flex; align-items: center; gap: 10px;
-  padding: 10px 16px; border-radius: 9px;
+  display: flex; flex-direction: column; align-items: stretch; gap: 6px;
+  padding: 10px 14px; border-radius: 9px;
   background: var(--surface-2); cursor: pointer;
   border: 1px solid transparent; transition: border-color .12s;
   min-width: 0; min-height: 52px;
 }
 .slot-person:hover { border-color: var(--border-strong); }
+.slot-person-head {
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+}
 .slot-person-name {
   font-size: 17px; font-weight: 600; white-space: nowrap; flex: none;
+  overflow: hidden; text-overflow: ellipsis; min-width: 0;
 }
+.slot-person-head .actual-btn,
+.slot-person-head .actual-pill { margin-left: auto; flex: none; }
 .slot-person-work {
-  margin-left: auto; padding-left: 12px;
-  font-size: 16px; font-weight: 500; color: var(--text-primary);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+  font-size: 15px; font-weight: 500; color: var(--text-secondary);
+  line-height: 1.45; min-width: 0;
+  white-space: normal; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 .slot-person-work.muted { color: var(--text-muted); }
-
-/* 实际下班时间：与工作内容一起放右列（上下两行） */
-.slot-person-right {
-  margin-left: auto; padding-left: 12px; min-width: 0;
-  display: flex; flex-direction: column; align-items: flex-end; gap: 3px;
-}
-.slot-person-right .slot-person-work { margin-left: 0; padding-left: 0; }
-.slot-person-right .actual-btn, .slot-person-right .actual-pill { flex: none; }
 .actual-pill {
   display: inline-block; padding: 2px 8px; border-radius: 999px;
   font-size: 12.5px; font-weight: 600; white-space: nowrap;

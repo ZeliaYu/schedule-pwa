@@ -1946,13 +1946,13 @@ async function renderDay() {
                 const e = empById()[a.employee_id] || { name: a.name };
                 const hasActual = !!a.actual_end;
                 return `<div class="slot-person ${hasActual ? 'has-actual' : ''}" data-sheet-emp="${a.employee_id}" data-slot-id="${a.id}" title="点击编辑">
-                  <span class="slot-person-name">${esc(e.name)}</span>
-                  <span class="slot-person-right">
-                    ${a.content ? `<span class="slot-person-work">${esc(a.content)}</span>` : '<span class="slot-person-work muted">—</span>'}
+                  <span class="slot-person-head">
+                    <span class="slot-person-name">${esc(e.name)}</span>
                     ${hasActual
                       ? `<span class="actual-pill" data-set-actual="${a.id}" title="点击修改实际下班时间">实际下班 ${esc(a.actual_end)}</span>`
                       : `<button type="button" class="actual-btn" data-set-actual="${a.id}">记下班</button>`}
                   </span>
+                  <span class="slot-person-work ${a.content ? '' : 'muted'}">${a.content ? esc(a.content) : '—'}</span>
                 </div>`;
               }).join('')}
             </div>
@@ -2207,14 +2207,25 @@ function drawDaySheetCanvas(target, d, assigns, groups, restOff, onLeave, orgNam
   let y = 0;
   const peopleCols = 2;
   const cardGap = 12;
-  const cardH = 54;
   const cardW = (INNER - cardGap * (peopleCols - 1)) / peopleCols;
+  const CARD_PAD = 14;
+
+  // 工作内容折行（最多 2 行）；卡片高度按内容行数决定
+  ctx.font = font(500, 14.5);
+  const workLineH = 20;
+  const workOf = (a) => wrapText(ctx, a.content || '—', cardW - CARD_PAD * 2).slice(0, 2);
+  const cardHeight = (a) => CARD_PAD + 26 + workOf(a).length * workLineH + 8;
 
   const headerH = 118;
   let bodyH = 0;
   for (const g of groups) {
     bodyH += 34;                                   // 时段标题行
-    bodyH += Math.ceil(g.items.length / peopleCols) * (cardH + cardGap) + 6;
+    for (let i = 0; i < g.items.length; i += peopleCols) {
+      const rowItems = g.items.slice(i, i + peopleCols);
+      const h = Math.max(...rowItems.map(cardHeight));
+      bodyH += h + cardGap;
+    }
+    bodyH += 6;                                    // 行间距
     bodyH += 18;                                   // 组分隔间距
   }
   if (!groups.length) bodyH = 96;
@@ -2342,60 +2353,43 @@ function drawDaySheetCanvas(target, d, assigns, groups, restOff, onLeave, orgNam
     ctx.fillText(badge, W - PAD - bw + 12, y + 20);
 
     y += 34;
-    // 人员卡片
-    g.items.forEach((a, idx) => {
-      const col = idx % peopleCols;
-      const row = Math.floor(idx / peopleCols);
-      const x = PAD + col * (cardW + cardGap);
-      const cy = y + row * (cardH + cardGap);
+    // 人员卡片（两行结构，行高按内容动态计算）
+    for (let i = 0; i < g.items.length; i += peopleCols) {
+      const rowItems = g.items.slice(i, i + peopleCols);
+      const rowH = Math.max(...rowItems.map(cardHeight));
+      rowItems.forEach((a, col) => {
+        const x = PAD + col * (cardW + cardGap);
+        const cy = y;
 
-      ctx.fillStyle = '#f5f4f0';
-      roundRectPath(ctx, x, cy, cardW, cardH, 9);
-      ctx.fill();
+        ctx.fillStyle = '#f5f4f0';
+        roundRectPath(ctx, x, cy, cardW, rowH, 9);
+        ctx.fill();
 
-      const e = empById()[a.employee_id] || { name: a.name };
+        const e = empById()[a.employee_id] || { name: a.name };
 
-      // 姓名（垂直居中）
-      ctx.fillStyle = '#1a1a19';
-      ctx.font = font(700, 19);
-      const pad = 16;
-      const nameW = ctx.measureText(e.name).width;
-      ctx.fillText(e.name, x + pad, cy + cardH / 2 + 7);
+        // 第一行：姓名（左） + 实际下班（右）
+        ctx.fillStyle = '#1a1a19';
+        ctx.font = font(700, 18);
+        ctx.fillText(e.name, x + CARD_PAD, cy + CARD_PAD + 18);
 
-      // 右侧两行：工作内容在上，实际下班在下（橙色小字，与计划区分）
-      const hasActual = !!a.actual_end;
-      const work = a.content || '';
-      let rightW = 0;
-
-      if (work) {
-        ctx.font = font(600, 17);
-        const avail = cardW - pad * 2 - nameW - 14;
-        let txt = work;
-        if (ctx.measureText(txt).width > avail) {
-          while (txt.length && ctx.measureText(txt + '…').width > avail) txt = txt.slice(0, -1);
-          txt += '…';
+        if (a.actual_end) {
+          ctx.font = font(600, 12);
+          const label = `实际下班 ${a.actual_end}`;
+          ctx.fillStyle = '#b4701e';
+          ctx.fillText(label, x + cardW - CARD_PAD - ctx.measureText(label).width, cy + CARD_PAD + 16);
         }
-        ctx.fillStyle = '#3a3a37';
-        const ww = ctx.measureText(txt).width;
-        ctx.fillText(txt, x + cardW - pad - ww, hasActual ? cy + 25 : cy + cardH / 2 + 6);
-        rightW = ww;
-      }
 
-      if (hasActual) {
-        ctx.font = font(600, 12.5);
-        const label = `实际下班 ${a.actual_end}`;
-        const lw = ctx.measureText(label).width;
-        const avail = cardW - pad * 2 - nameW - 14;
-        let t2 = label;
-        if (lw > avail) {
-          while (t2.length && ctx.measureText(t2 + '…').width > avail) t2 = t2.slice(0, -1);
-          t2 += '…';
-        }
-        ctx.fillStyle = '#b4701e';
-        ctx.fillText(t2, x + cardW - pad - ctx.measureText(t2).width, cy + cardH - 11);
-      }
-    });
-    y += Math.ceil(g.items.length / peopleCols) * (cardH + cardGap) + 6;
+        // 第二行：工作内容（可折行，最多 2 行）
+        ctx.font = font(500, 14.5);
+        ctx.fillStyle = a.content ? '#52514e' : '#898781';
+        const lines = workOf(a);
+        lines.forEach((ln, li) => {
+          ctx.fillText(ln, x + CARD_PAD, cy + CARD_PAD + 26 + workLineH * (li + 1) - 4);
+        });
+      });
+      y += rowH + cardGap;
+    }
+    y += 6;
 
     // 组间虚线
     if (g !== groups[groups.length - 1]) {
